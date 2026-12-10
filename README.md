@@ -74,6 +74,20 @@ A few choices worth knowing:
   can't receive GitHub webhooks, so the labtracker job scans the repo's
   branches every five minutes.
 
+## What an application repo provides
+
+The agent has the Docker CLI and no other tools, so nothing has to be
+installed on it when an application changes its language or versions.
+An application brings two things:
+
+- A `Jenkinsfile` at the top of the repo.
+- A `Dockerfile` with a `check` stage that holds its own lint, type and
+  test tools. The pipeline runs the checks in that image, with the
+  checkout mounted into it, then builds the app image from the same
+  file.
+
+Test results and coverage show on each run's page.
+
 ## Secrets
 
 Passwords live in `.env` and the agent's key in `secrets/`. Git ignores
@@ -107,7 +121,7 @@ proves it works before the next one starts.
 | Piece | State |
 | --- | --- |
 | Jenkins controller and agent as code | Done |
-| Checks and image build | Not started |
+| Checks and image build | Done. The pipeline is labtracker's [Jenkinsfile](https://github.com/omkar/labtracker/blob/main/Jenkinsfile) for now |
 | Image scan and publish to Nexus | Not started |
 | Promote to staging and production, and roll back | Not started |
 | Shared pipeline library | Not started |
