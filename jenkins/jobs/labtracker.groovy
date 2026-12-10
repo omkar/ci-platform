@@ -36,3 +36,35 @@ multibranchPipelineJob('labtracker') {
         }
     }
 }
+
+// Puts staging or production back on an image it ran before. The steps
+// are in labtracker's Jenkinsfile.rollback, read from main. Only an
+// administrator can start it: see the roles in casc/jenkins.yaml.
+pipelineJob('labtracker-rollback') {
+    displayName('labtracker rollback')
+    description('Puts staging or production back on an earlier image, named by its digest. Defined in ci-platform, jenkins/jobs/labtracker.groovy.')
+
+    parameters {
+        choiceParam('ENVIRONMENT', ['prod', 'staging'], 'Which one to put back.')
+        stringParam('IMAGE', '', 'The image to go back to, by digest: REGISTRY/labtracker@sha256:... Each run of labtracker on main shows the digest it published.')
+    }
+
+    definition {
+        cpsScm {
+            scm {
+                git {
+                    remote {
+                        url(repoUrl)
+                    }
+                    branch('main')
+                }
+            }
+            scriptPath('Jenkinsfile.rollback')
+            lightweight()
+        }
+    }
+
+    logRotator {
+        numToKeep(20)
+    }
+}
