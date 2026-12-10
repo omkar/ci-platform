@@ -44,6 +44,13 @@ services:
       # Lab-grade: builds run against the host's Docker daemon, which
       # gives a build the run of the host. See the README.
       - /var/run/docker.sock:/var/run/docker.sock
+    # The agent starts once the registry is set up, since a build can't
+    # publish before that. It also makes "up --wait" wait for the setup
+    # to finish. With nothing waiting on it, the setup's exit ends the
+    # wait early, as a failure, on some versions of Compose.
+    depends_on:
+      nexus-setup:
+        condition: service_completed_successfully
 
   # The registry the pipelines publish images to.
   nexus:
