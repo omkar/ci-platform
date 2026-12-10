@@ -105,6 +105,29 @@ unclassified:
   location:
     url: "${JENKINS_URL}"
 
+  # The shared pipeline library: this repo's vars/. An application's
+  # Jenkinsfile asks for it by name with @Library('ci-platform'). Jenkins
+  # fetches it at the start of each run, so a change to the pipeline
+  # reaches every application without a change in any of them.
+  #
+  # A library registered here is trusted: its code runs outside the
+  # sandbox that holds a Jenkinsfile in. Who can change this repo's main
+  # branch can change what every pipeline does.
+  globalLibraries:
+    libraries:
+      - name: "ci-platform"
+        defaultVersion: "${PIPELINE_LIBRARY_VERSION:-main}"
+        implicit: false
+        # A Jenkinsfile may ask for another branch, @Library('ci-platform@a-branch'),
+        # to try a change to the pipeline before it is merged.
+        allowVersionOverride: true
+        retriever:
+          modernSCM:
+            scm:
+              git:
+                id: "ci-platform-library"
+                remote: "${PIPELINE_LIBRARY_URL:-https://github.com/omkar/ci-platform.git}"
+
 # Jobs are created from these scripts at startup. None are made by hand.
 jobs:
   - file: /usr/share/jenkins/jobs/labtracker.groovy
