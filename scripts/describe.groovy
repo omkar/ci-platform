@@ -4,6 +4,7 @@
 // controllers that print the same thing are set up the same.
 import com.synopsys.arc.jenkins.plugins.rolestrategy.RoleType
 import hudson.model.User
+import hudson.security.HudsonPrivateSecurityRealm
 import jenkins.model.Jenkins
 
 def jenkins = Jenkins.get()
@@ -21,7 +22,10 @@ jenkins.items.sort { it.name }.each { job ->
     println "job ${job.name} ${job.class.simpleName} config ${digest}"
 }
 
-User.getAll().collect { it.id }.sort().each { println "user ${it}" }
+// Only accounts that can sign in. Jenkins also keeps a record for each
+// person whose commits it has built, and those are not accounts.
+User.getAll().findAll { it.getProperty(HudsonPrivateSecurityRealm.Details) != null }
+    .collect { it.id }.sort().each { println "user ${it}" }
 
 def roles = jenkins.authorizationStrategy.getGrantedRolesEntries(RoleType.Global)
 roles.sort { it.key.name }.each { role, members ->
