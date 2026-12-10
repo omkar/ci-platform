@@ -75,8 +75,12 @@ check() {
     }
     has "the controller runs no builds itself" '^controller executors 0$'
     has "the labtracker job is there, one job per branch" '^job labtracker WorkflowMultiBranchProject '
-    has "only the two accounts from jenkins.yaml exist" '^user admin$'
-    if [ "$(echo "$described" | grep -c '^user ')" = 2 ]; then ok "no other accounts"; else fail "no other accounts"; fi
+    has "the admin account from jenkins.yaml exists" '^user admin$'
+    if [ "$(echo "$described" | grep -c '^user ')" = 2 ]; then
+        ok "the only other account that can sign in is developer"
+    else
+        fail "the only other account that can sign in is developer"
+    fi
 
     echo "$described" | sed -n 's/^plugin //p' | sort > /tmp/ci-platform-installed.txt
     grep -v '^#' jenkins/plugins.lock.txt | sort > /tmp/ci-platform-locked.txt
