@@ -1,0 +1,83 @@
+# Everything the controller is set up with. The file is baked into the
+# image and read at every start, so a change here is a rebuild and a
+# restart, never a click.
+# Values in ${...} come from the environment (.env) or from a file under
+# /run/secrets, and are never written in this file.
+
+jenkins:
+  systemMessage: "Set up from ci-platform's jenkins.yaml. Changes made on these screens are lost at the next restart."
+
+  # The controller schedules and records runs. It builds nothing itself:
+  # a build running here could read every credential it holds.
+  numExecutors: 0
+  mode: EXCLUSIVE
+
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "${JENKINS_ADMIN_USER}"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+        - id: "developer"
+          password: "${JENKINS_DEVELOPER_PASSWORD}"
+
+  authorizationStrategy:
+    roleBased:
+      roles:
+        global:
+          - name: "admin"
+            description: "Everything."
+            permissions:
+              - "Overall/Administer"
+            entries:
+              - user: "${JENKINS_ADMIN_USER}"
+          - name: "developer"
+            description: "See jobs and runs, start and stop a build. No settings, no credentials."
+            permissions:
+              - "Overall/Read"
+              - "Job/Read"
+              - "Job/Build"
+              - "Job/Cancel"
+              - "View/Read"
+            entries:
+              - user: "developer"
+
+  nodes:
+    - permanent:
+        name: "agent-1"
+        nodeDescription: "Runs the pipeline steps. Has the Docker CLI."
+        labelString: "docker linux"
+        numExecutors: 2
+        remoteFS: "/home/jenkins/agent"
+        retentionStrategy: "always"
+        launcher:
+          ssh:
+            host: "agent"
+            port: 22
+            credentialsId: "agent-ssh-key"
+            # Lab-grade: the agent's host key is not checked. Both
+            # containers sit on one private Docker network.
+            sshHostKeyVerificationStrategy: "nonVerifyingKeyVerificationStrategy"
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          # SYSTEM scope: the controller can use this key to start the
+          # agent, and no pipeline can ask for it.
+          - basicSSHUserPrivateKey:
+              scope: SYSTEM
+              id: "agent-ssh-key"
+              username: "jenkins"
+              description: "The controller's key for starting agent-1"
+              privateKeySource:
+                directEntry:
+                  privateKey: "${agent_ssh_private_key}"
+
+unclassified:
+  location:
+    url: "${JENKINS_URL}"
+
+# Jobs are created from these scripts at startup. None are made by hand.
+jobs:
+  - file: /usr/share/jenkins/jobs/labtracker.groovy

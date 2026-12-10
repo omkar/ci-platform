@@ -1,0 +1,19 @@
+# The plugins this controller is meant to have, each at a pinned version.
+# Their dependencies are worked out by scripts/lock-plugins.sh and written
+# to plugins.lock.txt, which is what the image installs. Change a version
+# here, run the script, and review the diff of the lock file.
+
+# All settings from casc/jenkins.yaml
+configuration-as-code:2158.v19094c26f825
+# Jobs created at startup from jobs/*.groovy
+job-dsl:3759.v91c1108cc4dd
+# Pipelines, Jenkinsfiles and multibranch jobs
+workflow-aggregator:608.v67378e9d3db_1
+# Find branches in a git repository and check them out
+git:5.11.1
+# Start the build agent over SSH
+ssh-slaves:3.1097.v868116049892
+# Roles: admin, and a developer who can read and build
+role-strategy:942.v6fa_e874407e6
+# The stage view on a run's page
+pipeline-graph-view:1053.v9df19e6ceed2

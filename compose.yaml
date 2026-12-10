@@ -1,0 +1,50 @@
+# The platform: a Jenkins controller and one build agent.
+#
+#   ./scripts/init.sh                 # once: makes .env and the agent's key
+#   docker compose up -d --build --wait
+#
+# Then open http://localhost:8080 and sign in with the admin account
+# from .env.
+name: ci-platform
+
+services:
+  jenkins:
+    build: ./jenkins
+    image: ci-platform/jenkins:local
+    ports:
+      - "8080:8080"
+    environment:
+      JENKINS_ADMIN_USER: ${JENKINS_ADMIN_USER:?Run ./scripts/init.sh first}
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:?Run ./scripts/init.sh first}
+      JENKINS_DEVELOPER_PASSWORD: ${JENKINS_DEVELOPER_PASSWORD:?Run ./scripts/init.sh first}
+      JENKINS_URL: ${JENKINS_URL:-http://localhost:8080/}
+      LABTRACKER_REPO_URL: ${LABTRACKER_REPO_URL:-https://github.com/omkar/labtracker.git}
+    secrets:
+      - agent_ssh_private_key
+    volumes:
+      - jenkins_home:/var/jenkins_home
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/login"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  agent:
+    build: ./agent
+    image: ci-platform/agent:local
+    environment:
+      # The public half of the key. The controller holds the private half.
+      JENKINS_AGENT_SSH_PUBKEY: ${AGENT_SSH_PUBLIC_KEY:?Run ./scripts/init.sh first}
+    volumes:
+      - agent_home:/home/jenkins/agent
+      # Lab-grade: builds run against the host's Docker daemon, which
+      # gives a build the run of the host. See the README.
+      - /var/run/docker.sock:/var/run/docker.sock
+
+secrets:
+  agent_ssh_private_key:
+    file: ./secrets/agent_ssh_key
+
+volumes:
+  jenkins_home:
+  agent_home:
