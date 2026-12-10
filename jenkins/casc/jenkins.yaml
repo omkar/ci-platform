@@ -42,6 +42,14 @@ jenkins:
             entries:
               - user: "developer"
 
+  # Set for every pipeline step, so an application's Jenkinsfile never
+  # has to know where the registry is.
+  globalNodeProperties:
+    - envVars:
+        env:
+          - key: "REGISTRY"
+            value: "${REGISTRY:-localhost:8082}"
+
   nodes:
     - permanent:
         name: "agent-1"
@@ -73,6 +81,15 @@ credentials:
               privateKeySource:
                 directEntry:
                   privateKey: "${agent_ssh_private_key}"
+          # GLOBAL scope: a pipeline can ask for this one by its id. It
+          # is handed to a single step and masked in the log. The account
+          # can push and pull images and nothing else.
+          - usernamePassword:
+              scope: GLOBAL
+              id: "registry-ci"
+              username: "${REGISTRY_USER}"
+              password: "${REGISTRY_PASSWORD}"
+              description: "The pipelines' account on the image registry"
 
 unclassified:
   location:

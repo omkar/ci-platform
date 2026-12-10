@@ -1,10 +1,11 @@
-# The platform: a Jenkins controller and one build agent.
+# The platform: a Jenkins controller, one build agent and a Nexus
+# registry.
 #
 #   ./scripts/init.sh                 # once: makes .env and the agent's key
 #   docker compose up -d --build --wait
 #
-# Then open http://localhost:8080 and sign in with the admin account
-# from .env.
+# Then open http://localhost:8080 (Jenkins) or http://localhost:8081
+# (Nexus) and sign in with the admin account from .env.
 name: ci-platform
 
 services:
@@ -18,6 +19,9 @@ services:
       JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:?Run ./scripts/init.sh first}
       JENKINS_DEVELOPER_PASSWORD: ${JENKINS_DEVELOPER_PASSWORD:?Run ./scripts/init.sh first}
       JENKINS_URL: ${JENKINS_URL:-http://localhost:8080/}
+      REGISTRY: ${REGISTRY:-localhost:8082}
+      REGISTRY_USER: ${REGISTRY_USER:?Run ./scripts/init.sh first}
+      REGISTRY_PASSWORD: ${REGISTRY_PASSWORD:?Run ./scripts/init.sh first}
       LABTRACKER_REPO_URL: ${LABTRACKER_REPO_URL:-https://github.com/omkar/labtracker.git}
     secrets:
       - agent_ssh_private_key
@@ -41,6 +45,41 @@ services:
       # gives a build the run of the host. See the README.
       - /var/run/docker.sock:/var/run/docker.sock
 
+  # The registry the pipelines publish images to.
+  nexus:
+    image: sonatype/nexus3:3.98.5
+    ports:
+      - "8081:8081"   # the Nexus screens
+      - "8082:8082"   # the Docker registry
+    environment:
+      # Sets the admin password on the first start, in place of a random
+      # one written to a file inside the container.
+      NEXUS_SECURITY_INITIAL_PASSWORD: ${NEXUS_ADMIN_PASSWORD:?Run ./scripts/init.sh first}
+      # A smaller heap than the default, which is sized for a server.
+      INSTALL4J_ADD_VM_PARAMS: -Xms1g -Xmx1g -XX:MaxDirectMemorySize=1g -Djava.util.prefs.userRoot=/nexus-data/javaprefs
+    volumes:
+      - nexus_data:/nexus-data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8081/service/rest/v1/status/writable"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  # Runs nexus/setup.sh once Nexus is up, then exits.
+  nexus-setup:
+    image: sonatype/nexus3:3.98.5
+    entrypoint: ["sh", "/setup.sh"]
+    environment:
+      NEXUS_ADMIN_PASSWORD: ${NEXUS_ADMIN_PASSWORD:?Run ./scripts/init.sh first}
+      NEXUS_ACCEPT_EULA: ${NEXUS_ACCEPT_EULA:-no}
+      REGISTRY_USER: ${REGISTRY_USER:?Run ./scripts/init.sh first}
+      REGISTRY_PASSWORD: ${REGISTRY_PASSWORD:?Run ./scripts/init.sh first}
+    volumes:
+      - ./nexus/setup.sh:/setup.sh:ro
+    depends_on:
+      nexus:
+        condition: service_healthy
+
 secrets:
   agent_ssh_private_key:
     file: ./secrets/agent_ssh_key
@@ -48,3 +87,4 @@ secrets:
 volumes:
   jenkins_home:
   agent_home:
+  nexus_data:

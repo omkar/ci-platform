@@ -28,6 +28,17 @@ fi
 set_once JENKINS_ADMIN_USER admin
 set_once JENKINS_ADMIN_PASSWORD "$(password)"
 set_once JENKINS_DEVELOPER_PASSWORD "$(password)"
+set_once NEXUS_ADMIN_PASSWORD "$(password)"
+set_once REGISTRY_USER ci
+set_once REGISTRY_PASSWORD "$(password)"
+if ! grep -q '^NEXUS_ACCEPT_EULA=' .env; then
+    set_once NEXUS_ACCEPT_EULA yes
+    echo "Note: the registry is Sonatype Nexus Repository, Community Edition. It"
+    echo "  refuses every push and pull until its licence is accepted, so the"
+    echo "  platform accepts it for you at startup (NEXUS_ACCEPT_EULA=yes in .env)."
+    echo "  Read it first: https://links.sonatype.com/products/nxrm/ce-eula"
+    echo "  To not accept it, set NEXUS_ACCEPT_EULA=no before starting."
+fi
 
 mkdir -p secrets
 chmod 700 secrets
