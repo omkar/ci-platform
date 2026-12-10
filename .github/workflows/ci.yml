@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  platform:
+    # Brings the whole platform up from a clean clone, checks it, then
+    # deletes its data and checks that it comes back exactly the same.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # Pinned to a commit, not a tag: a tag can be moved.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Make .env and the agent's key
+        run: ./scripts/init.sh
+      - name: Build and start the platform
+        run: docker compose up -d --build --wait
+      - name: Check it, wipe it, check it again
+        run: ./scripts/check.sh --wipe
+      - name: Logs
+        if: always()
+        run: docker compose logs

@@ -4,6 +4,7 @@
 !.env.example
 
 # Keys and credential files, wherever they end up.
+secrets/
 *.pem
 *.key
 *-key.json
