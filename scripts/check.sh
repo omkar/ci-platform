@@ -15,6 +15,10 @@ url=${JENKINS_URL:-http://localhost:8080/}
 url=${url%/}
 admin="$JENKINS_ADMIN_USER:$JENKINS_ADMIN_PASSWORD"
 developer="developer:$JENKINS_DEVELOPER_PASSWORD"
+nexus=${NEXUS_URL:-http://localhost:8081}
+registry=${REGISTRY:-localhost:8082}
+nexus_admin="admin:$NEXUS_ADMIN_PASSWORD"
+ci="$REGISTRY_USER:$REGISTRY_PASSWORD"
 
 failed=0
 ok()   { echo "ok    $1"; }
@@ -42,6 +46,33 @@ describe() {
     curl -s -b "$jar" -u "$admin" -H "Jenkins-Crumb: $crumb" \
         --data-urlencode script@scripts/describe.groovy "$url/scriptText"
     rm -f "$jar"
+}
+
+# nexus_status USER:PASSWORD PATH -> the HTTP status of a GET on Nexus.
+nexus_status() {
+    if [ "$1" = - ]; then
+        curl -s -o /dev/null -w '%{http_code}' "$nexus$2"
+    else
+        curl -s -o /dev/null -w '%{http_code}' -u "$1" "$nexus$2"
+    fi
+}
+
+# Pushes a tiny image as the pipelines' account, the way a pipeline does.
+push_as_ci() {
+    work=$(mktemp -d)
+    echo "pushed by scripts/check.sh" > "$work/marker"
+    printf 'FROM scratch\nCOPY marker /marker\n' > "$work/Dockerfile"
+    image="$registry/ci-platform-check:latest"
+    result=1
+    if docker build -q -t "$image" "$work" > /dev/null 2>&1 \
+        && printf '%s' "$REGISTRY_PASSWORD" \
+            | DOCKER_CONFIG="$work" docker login -u "$REGISTRY_USER" --password-stdin "$registry" > /dev/null 2>&1 \
+        && DOCKER_CONFIG="$work" docker push -q "$image" > /dev/null 2>&1; then
+        result=0
+    fi
+    docker image rm "$image" > /dev/null 2>&1 || true
+    rm -rf "$work"
+    return $result
 }
 
 # The agent connects a few seconds after the controller is up.
@@ -96,6 +127,16 @@ check() {
     else
         fail "the agent can reach Docker"
     fi
+    has "pipelines are told where the registry is" "^setting REGISTRY=$registry\$"
+    has "pipelines can ask for the registry account" '^credential registry-ci scope GLOBAL$'
+    has "no pipeline can ask for the agent's key" '^credential agent-ssh-key scope SYSTEM$'
+
+    echo "Registry"
+    expect "Nexus is up" 200 "$(nexus_status - /service/rest/v1/status/writable)"
+    expect "the Docker repository is there" 200 "$(nexus_status "$nexus_admin" /service/rest/v1/repositories/docker/hosted/docker-hosted)"
+    expect "a visitor who has not signed in cannot pull" 401 "$(curl -s -o /dev/null -w '%{http_code}' "http://$registry/v2/")"
+    expect "the pipelines' account cannot manage Nexus" 403 "$(nexus_status "$ci" /service/rest/v1/security/users)"
+    if push_as_ci; then ok "the pipelines' account can push an image"; else fail "the pipelines' account can push an image"; fi
 }
 
 check

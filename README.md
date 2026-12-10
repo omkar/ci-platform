@@ -1,7 +1,7 @@
 # ci-platform
 
 A Jenkins delivery platform defined as code: a controller, a build
-agent, and (soon) a Nexus registry and a shared pipeline library that
+agent, a Nexus registry, and (soon) a shared pipeline library that
 application repos call in a few lines. It runs on one machine with
 Docker. Nothing is set up by clicking, so it can be deleted and brought
 back the same with one command.
@@ -13,21 +13,33 @@ would be done differently in production are listed under
 
 ## Start it
 
-It needs Docker with Compose, and `ssh-keygen`.
+It needs Docker with Compose, `ssh-keygen`, and about 3 GB of memory for
+Docker. Nexus is the heavy part.
+
+The registry is Sonatype Nexus Repository, Community Edition. It refuses
+every push and pull until its licence is accepted, so the platform
+accepts it for you at startup. Read
+[the licence](https://links.sonatype.com/products/nxrm/ce-eula) first.
+To not accept it, set `NEXUS_ACCEPT_EULA=no` in `.env` before starting.
 
 ```
 ./scripts/init.sh                      # once: makes .env and the agent's key
 docker compose up -d --build --wait
 ```
 
-Then open http://localhost:8080 and sign in as `admin` with
-`JENKINS_ADMIN_PASSWORD` from `.env`. There is a second account,
-`developer`, which can see jobs and start builds and nothing else.
+Then open:
+
+- Jenkins at http://localhost:8080. Sign in as `admin` with
+  `JENKINS_ADMIN_PASSWORD` from `.env`. There is a second account,
+  `developer`, which can see jobs and start builds and nothing else.
+- Nexus at http://localhost:8081. Sign in as `admin` with
+  `NEXUS_ADMIN_PASSWORD` from `.env`. Published images are under Browse,
+  in `docker-hosted`.
 
 To check that what is running matches this repo:
 
 ```
-./scripts/check.sh           # sign-in, roles, agent, job, plugins
+./scripts/check.sh           # sign-in, roles, agent, job, plugins, registry
 ./scripts/check.sh --wipe    # then delete the data and check it comes back the same
 ```
 
@@ -39,6 +51,8 @@ CI runs both on every pull request, from a clean clone.
 | --- | --- | --- |
 | `jenkins` | The controller. Schedules and records pipeline runs. Runs no builds itself | http://localhost:8080 |
 | `agent` | Runs the pipeline steps. Has the Docker CLI | No screen. It shows under Nodes in Jenkins |
+| `nexus` | Stores the images the pipelines publish | http://localhost:8081. The Docker registry itself is `localhost:8082` and has no screen |
+| `nexus-setup` | Sets Nexus up at each start, then exits | No screen |
 
 ## How it is put together
 
@@ -50,6 +64,7 @@ CI runs both on every pull request, from a clean clone.
 | `jenkins/plugins.txt` | The plugins that were chosen, each at a pinned version |
 | `jenkins/plugins.lock.txt` | Those plugins plus every dependency, at exact versions. This is what the image installs |
 | `agent/Dockerfile` | The agent image: the Jenkins SSH agent plus the Docker CLI |
+| `nexus/setup.sh` | Sets Nexus up through its API: the licence, the Docker repository, and the pipelines' account |
 | `compose.yaml` | The containers, their network and their volumes |
 | `scripts/init.sh` | Makes `.env` with random passwords, and the agent's key pair |
 | `scripts/check.sh` | The checks above |
@@ -70,6 +85,14 @@ A few choices worth knowing:
   the usual way a Jenkins breaks. To change one, edit `plugins.txt`, run
   `./scripts/lock-plugins.sh`, and review the lock file's diff in a pull
   request, where CI starts a controller on it before it merges.
+- **Pipelines push with an account that can do nothing else.** Nexus
+  has a `ci` account that can push and pull in the one Docker
+  repository. Jenkins holds its password as the `registry-ci`
+  credential and hands it to the single step that pushes, masked in the
+  log. The Nexus admin password never reaches Jenkins.
+- **An application never names the registry.** Jenkins sets `REGISTRY`
+  for every step, so moving the registry is a change here and not in
+  each application's pipeline.
 - **It looks for changes instead of being told.** A Jenkins on a laptop
   can't receive GitHub webhooks, so the labtracker job scans the repo's
   branches every five minutes.
@@ -86,7 +109,9 @@ An application brings two things:
   checkout mounted into it, then builds the app image from the same
   file.
 
-Test results and coverage show on each run's page.
+Test results and coverage show on each run's page. The image is scanned
+before it is published, and only the `main` branch publishes. The run
+records the image's digest, which is what later stages deliver.
 
 ## Secrets
 
@@ -110,6 +135,9 @@ These are fine on a laptop and wrong in production.
 - **Passwords reach the controller as environment variables.** In
   production they come from a secrets manager, and people sign in
   through single sign-on, not local accounts.
+- **The registry is reached over plain HTTP** at `localhost:8082`, which
+  Docker only allows for localhost. In production it sits behind TLS on
+  a real hostname.
 - **No backups and one controller.** The settings are safe in git, but
   run history lives in one volume.
 
@@ -122,7 +150,7 @@ proves it works before the next one starts.
 | --- | --- |
 | Jenkins controller and agent as code | Done |
 | Checks and image build | Done. The pipeline is labtracker's [Jenkinsfile](https://github.com/omkar/labtracker/blob/main/Jenkinsfile) for now |
-| Image scan and publish to Nexus | Not started |
+| Image scan and publish to Nexus | Done |
 | Promote to staging and production, and roll back | Not started |
 | Shared pipeline library | Not started |
 | Jenkins next to GitHub Actions | Not started |
