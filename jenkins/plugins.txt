@@ -17,3 +17,9 @@ ssh-slaves:3.1097.v868116049892
 role-strategy:942.v6fa_e874407e6
 # The stage view on a run's page
 pipeline-graph-view:1053.v9df19e6ceed2
+# Test results on a run's page
+junit:1458.1460.vd53b_087eeb_2c
+# Coverage on a run's page
+coverage:4.3658.v99c44c55d30c
+# A time on every line of a run's log
+timestamper:1.32
