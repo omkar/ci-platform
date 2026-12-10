@@ -11,6 +11,47 @@ would be done differently in production are listed under
 [What is lab-grade](#what-is-lab-grade). The first application on it is
 [labtracker](https://github.com/omkar/labtracker).
 
+## How a change travels
+
+```mermaid
+flowchart LR
+    dev["A commit"] --> repo["labtracker on GitHub"]
+    lib["ci-platform on GitHub<br/>the pipeline library"]
+
+    subgraph machine["One machine running Docker"]
+        controller["Jenkins controller<br/>schedules, runs no builds"]
+        agent["Build agent<br/>Docker CLI only"]
+        nexus[("Nexus registry")]
+        staging["Staging<br/>localhost:8001"]
+        prod["Production<br/>localhost:8002"]
+    end
+
+    repo -- "looked at every 5 minutes" --> controller
+    lib -- "fetched at the start of each run" --> controller
+    controller -- "starts over SSH" --> agent
+    agent -- "publishes the image" --> nexus
+    nexus -- "pulled by digest" --> staging
+    nexus -- "same digest, once approved" --> prod
+```
+
+On every branch the agent runs these, each in a container:
+
+| Stage | What happens |
+| --- | --- |
+| Checkout | The commit under test |
+| Prepare | The check image from the application's Dockerfile, and a throwaway Postgres |
+| Check and build | Lint, types, tests with a coverage floor, and the image build, side by side |
+| Scan | The image and the locked dependencies, for known vulnerabilities |
+
+On `main` it goes on:
+
+| Stage | What happens |
+| --- | --- |
+| Publish | The image goes to Nexus and the run records its digest |
+| Deploy to staging | Staging starts on that digest and a smoke test asks it for its pages |
+| Approve | An administrator looks at staging and says yes. No agent is held meanwhile |
+| Deploy to production | Production starts on the same digest. If it fails its checks it goes back to the image it had |
+
 ## Start it
 
 It needs Docker with Compose, `ssh-keygen`, and about 3 GB of memory for
@@ -235,6 +276,67 @@ These are fine on a laptop and wrong in production.
   database migration to undo here. With one, the schema has to stay
   usable by the image before it.
 
+## A two-minute tour
+
+With the platform up and labtracker's `main` built once:
+
+1. Open Jenkins, then `labtracker`, then `main`. The last run shows its
+   stages, its test report, its coverage, and the digest it published.
+2. Change a line in labtracker and push to `main`. Within five minutes a
+   run starts by itself. Press "Scan Multibranch Pipeline Now" on the
+   `labtracker` page if you would rather not wait.
+3. Watch lint, types, tests and the image build run side by side, then
+   the two scans, then the publish. It takes under a minute.
+4. The run puts the image on staging and stops at Approve. Open
+   http://localhost:8001 and look.
+5. Sign in as `developer` and try to approve: Jenkins refuses. Sign in
+   as `admin` and press "Deploy to production". http://localhost:8002
+   now runs the same digest.
+6. Open Nexus, then Browse, then `docker-hosted`. The image is there
+   under the commit and the digest the run recorded.
+7. Run `labtracker rollback` with `prod` and the digest from an earlier
+   run. Production is back on it in seconds, and nothing was rebuilt.
+8. Run `./scripts/check.sh --wipe`. It deletes all of Jenkins's and
+   Nexus's data and shows the platform coming back the same.
+
+## At company scale
+
+The shape stays: pipelines in a library, settings in git, one image
+checked once and promoted by digest, a person between staging and
+production. What changes is everything under "What is lab-grade", plus
+these.
+
+- **More than one controller.** One Jenkins for every team becomes the
+  thing nobody dares upgrade. Teams or groups of teams get a controller
+  each, and something manages them together: their versions, their
+  plugins, their settings. CloudBees CI is the commercial answer, with
+  an operations center over many controllers. The open-source route is
+  the same `jenkins.yaml` and plugin lock applied to each controller
+  from one repository.
+- **Agents made per build.** On Kubernetes or cloud machines, each
+  build gets a fresh agent that is deleted afterwards. That removes the
+  shared Docker socket and what one build can leave for the next, and
+  it lets the number of builds running follow the work.
+- **Sign-in and roles from the company directory.** Single sign-on,
+  with roles given to groups and not to named accounts, and a record of
+  who approved each deploy.
+- **Secrets from a secrets manager**, short-lived where the target
+  allows it, so that a pipeline holds a credential for minutes.
+- **Told, not asking.** Webhooks start a run within seconds of a push.
+  Looking every five minutes is for a laptop.
+- **The library is released.** It has its own tests and versions.
+  Applications pin a version and move up on purpose, so a change to the
+  pipeline cannot break every team at once.
+- **Registries per stage.** An image is promoted from a build registry
+  to a release registry, and production can only pull from the second.
+  Images are signed, and the deploy checks the signature.
+- **Somewhere real to deploy to.** Environments are their own clusters
+  or accounts. The pipeline asks them to run a digest and does not hold
+  the keys to do more.
+- **It is watched and backed up.** Queue time, build time and failure
+  rate are measured, and the controller's data is backed up and the
+  restore is practised.
+
 ## Status
 
 Being built in small pull requests. Each piece ends with a check that
@@ -247,4 +349,4 @@ proves it works before the next one starts.
 | Image scan and publish to Nexus | Done |
 | Promote to staging and production, and roll back | Done |
 | Shared pipeline library | Done. labtracker's [Jenkinsfile](https://github.com/omkar/labtracker/blob/main/Jenkinsfile) is one call to it |
-| Jenkins next to GitHub Actions | Not started |
+| Jenkins next to GitHub Actions | Done. See labtracker's [comparison](https://github.com/omkar/labtracker/blob/main/docs/jenkins-vs-actions.md) |
