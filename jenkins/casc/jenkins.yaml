@@ -32,13 +32,23 @@ jenkins:
             entries:
               - user: "${JENKINS_ADMIN_USER}"
           - name: "developer"
-            description: "See jobs and runs, start and stop a build. No settings, no credentials."
+            description: "See jobs and runs. No settings, no credentials."
             permissions:
               - "Overall/Read"
               - "Job/Read"
+              - "View/Read"
+            entries:
+              - user: "developer"
+        # What a developer may start. The pattern is matched against a
+        # job's full name: labtracker and its branches, and not
+        # labtracker-rollback, which is left to an administrator.
+        items:
+          - name: "build-labtracker"
+            description: "Start and stop a build of labtracker."
+            pattern: "labtracker(/.*)?"
+            permissions:
               - "Job/Build"
               - "Job/Cancel"
-              - "View/Read"
             entries:
               - user: "developer"
 

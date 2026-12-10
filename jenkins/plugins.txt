@@ -23,3 +23,5 @@ junit:1458.1460.vd53b_087eeb_2c
 coverage:4.3658.v99c44c55d30c
 # A time on every line of a run's log
 timestamper:1.32
+# One deploy to an environment at a time
+lockable-resources:1615.vda_dd7556473b_

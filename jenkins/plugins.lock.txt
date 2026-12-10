@@ -43,6 +43,7 @@ jquery3-api:3.8.0-763.vde263c2767db_
 json-api:20260814-226.v20f9685d642c
 jsoup:1.24.1-112.va_e71e68b_60f9
 junit:1458.1460.vd53b_087eeb_2c
+lockable-resources:1615.vda_dd7556473b_
 mailer:534.v1b_36f5864073
 mina-sshd-api-common:2.20.1-199.v8ce76b_c93542
 mina-sshd-api-core:2.20.1-199.v8ce76b_c93542

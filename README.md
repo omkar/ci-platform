@@ -31,10 +31,14 @@ Then open:
 
 - Jenkins at http://localhost:8080. Sign in as `admin` with
   `JENKINS_ADMIN_PASSWORD` from `.env`. There is a second account,
-  `developer`, which can see jobs and start builds and nothing else.
+  `developer`, which can see jobs and start labtracker builds and
+  nothing else.
 - Nexus at http://localhost:8081. Sign in as `admin` with
   `NEXUS_ADMIN_PASSWORD` from `.env`. Published images are under Browse,
   in `docker-hosted`.
+- labtracker's staging at http://localhost:8001 and production at
+  http://localhost:8002, once a run on its `main` branch has delivered
+  them.
 
 To check that what is running matches this repo:
 
@@ -61,6 +65,7 @@ CI runs both on every pull request, from a clean clone.
 | `jenkins/Dockerfile` | The controller image: a pinned Jenkins LTS, the pinned plugins, and the settings below baked in |
 | `jenkins/casc/jenkins.yaml` | Every setting: accounts, roles, the agent, credentials, and which jobs exist. Read at each start (Configuration as Code) |
 | `jenkins/jobs/*.groovy` | The jobs, created at startup (Job DSL). None are made by hand |
+| `jenkins/init.groovy.d/` | Applies the settings once more after Jenkins has loaded its jobs, so a job added here shows up on the first start and not the second |
 | `jenkins/plugins.txt` | The plugins that were chosen, each at a pinned version |
 | `jenkins/plugins.lock.txt` | Those plugins plus every dependency, at exact versions. This is what the image installs |
 | `agent/Dockerfile` | The agent image: the Jenkins SSH agent plus the Docker CLI |
@@ -96,6 +101,14 @@ A few choices worth knowing:
 - **It looks for changes instead of being told.** A Jenkins on a laptop
   can't receive GitHub webhooks, so the labtracker job scans the repo's
   branches every five minutes.
+- **Waiting for a person holds no agent.** A run that waits for approval
+  gives its agent back first and asks for one again to deploy.
+- **Production is a decision for an administrator.** The `developer`
+  account can start a build and cannot approve a deploy to production or
+  start a rollback.
+- **A newer run overtakes an older one.** Deploys to one environment run
+  one at a time, and a run that a newer one has passed is ended, so an
+  environment is never given older code after newer.
 
 ## What an application repo provides
 
@@ -109,9 +122,33 @@ An application brings two things:
   checkout mounted into it, then builds the app image from the same
   file.
 
+- A `compose.staging.yaml` and a `compose.prod.yaml` that run the app on
+  the image named in one variable, and a `scripts/deploy.sh` that starts
+  one of them on an image and checks that it answers.
+
 Test results and coverage show on each run's page. The image is scanned
 before it is published, and only the `main` branch publishes. The run
 records the image's digest, which is what later stages deliver.
+
+## Delivery
+
+A run on `main` carries one image, named by its digest, through these
+steps:
+
+1. **Staging.** The stack starts on the image and a smoke test asks it
+   for its pages. A failure stops the run and leaves staging as it is,
+   to be looked at.
+2. **Approval.** The run waits, up to a day, for an administrator to
+   press "Deploy to production" on its page. Staging is there to look at
+   first.
+3. **Production.** The stack starts on the same digest and the same
+   smoke test runs. If it fails, production goes back to the image it
+   had and the run fails.
+
+To put an environment back on an earlier image later, run the
+`labtracker rollback` job with the environment and the image's digest.
+Every run on `main` shows the digest it published. Nothing is rebuilt:
+the image is one that was already checked, scanned and published.
 
 ## Secrets
 
@@ -140,6 +177,15 @@ These are fine on a laptop and wrong in production.
   a real hostname.
 - **No backups and one controller.** The settings are safe in git, but
   run history lives in one volume.
+- **Staging and production are two Compose stacks on the build
+  machine**, started through the same Docker socket. In production they
+  are separate places that the build agent can't reach into, and a
+  deploy is a request to them, not a command run on them.
+- **One registry account pushes and pulls.** In production the deploy
+  would pull with an account that can't push.
+- **A rollback changes the image and nothing else.** There is no
+  database migration to undo here. With one, the schema has to stay
+  usable by the image before it.
 
 ## Status
 
@@ -151,6 +197,6 @@ proves it works before the next one starts.
 | Jenkins controller and agent as code | Done |
 | Checks and image build | Done. The pipeline is labtracker's [Jenkinsfile](https://github.com/omkar/labtracker/blob/main/Jenkinsfile) for now |
 | Image scan and publish to Nexus | Done |
-| Promote to staging and production, and roll back | Not started |
+| Promote to staging and production, and roll back | Done |
 | Shared pipeline library | Not started |
 | Jenkins next to GitHub Actions | Not started |

@@ -14,3 +14,7 @@ RUN jenkins-plugin-cli --latest false \
 
 COPY casc/ /usr/share/jenkins/casc/
 COPY jobs/ /usr/share/jenkins/jobs/
+# Run once the jobs are loaded, on every start. The ".override" ending
+# makes the copy in the data volume follow this one.
+COPY init.groovy.d/apply-config-again.groovy \
+    /usr/share/jenkins/ref/init.groovy.d/apply-config-again.groovy.override
