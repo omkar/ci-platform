@@ -107,6 +107,7 @@ check() {
     has "the controller runs no builds itself" '^controller executors 0$'
     has "the labtracker job is there, one job per branch" '^job labtracker WorkflowMultiBranchProject '
     has "the rollback job is there" '^job labtracker-rollback WorkflowJob '
+    has "the shared pipeline library is registered" '^library ci-platform at '
     has "developer may start a labtracker build" '^developer may build labtracker: true$'
     has "developer may not start a rollback" '^developer may build labtracker-rollback: false$'
     has "the admin account from jenkins.yaml exists" '^user admin$'

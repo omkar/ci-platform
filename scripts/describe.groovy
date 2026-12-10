@@ -1,7 +1,7 @@
 // Prints what this controller is made of, one fact per line and in a
 // fixed order: version, executors, agents, jobs, users, roles and which
 // jobs they let the developer start, the ids of its credentials (never
-// their values), shared settings, plugins.
+// their values), shared settings, pipeline libraries, plugins.
 // scripts/check.sh runs it on the controller and reads the lines. Two
 // controllers that print the same thing are set up the same.
 import com.cloudbees.plugins.credentials.CredentialsProvider
@@ -12,6 +12,7 @@ import hudson.model.Item
 import hudson.model.User
 import hudson.security.HudsonPrivateSecurityRealm
 import jenkins.model.Jenkins
+import org.jenkinsci.plugins.workflow.libs.GlobalLibraries
 
 def jenkins = Jenkins.get()
 
@@ -58,6 +59,10 @@ CredentialsProvider.lookupCredentialsInItemGroup(StandardCredentials, jenkins, n
 
 jenkins.globalNodeProperties.getAll(EnvironmentVariablesNodeProperty).each { property ->
     property.envVars.sort().each { name, value -> println "setting ${name}=${value}" }
+}
+
+GlobalLibraries.get().libraries.sort { it.name }.each { library ->
+    println "library ${library.name} at ${library.defaultVersion} from ${library.retriever.scm.remote}"
 }
 
 jenkins.pluginManager.plugins.collect { "${it.shortName}:${it.version}" }.sort().each {

@@ -23,6 +23,8 @@ services:
       REGISTRY_USER: ${REGISTRY_USER:?Run ./scripts/init.sh first}
       REGISTRY_PASSWORD: ${REGISTRY_PASSWORD:?Run ./scripts/init.sh first}
       LABTRACKER_REPO_URL: ${LABTRACKER_REPO_URL:-https://github.com/omkar/labtracker.git}
+      PIPELINE_LIBRARY_URL: ${PIPELINE_LIBRARY_URL:-https://github.com/omkar/ci-platform.git}
+      PIPELINE_LIBRARY_VERSION: ${PIPELINE_LIBRARY_VERSION:-main}
     secrets:
       - agent_ssh_private_key
     volumes:

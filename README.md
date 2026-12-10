@@ -1,8 +1,8 @@
 # ci-platform
 
 A Jenkins delivery platform defined as code: a controller, a build
-agent, a Nexus registry, and (soon) a shared pipeline library that
-application repos call in a few lines. It runs on one machine with
+agent, a Nexus registry, and a shared pipeline library that application
+repos call in a few lines. It runs on one machine with
 Docker. Nothing is set up by clicking, so it can be deleted and brought
 back the same with one command.
 
@@ -66,6 +66,7 @@ CI runs both on every pull request, from a clean clone.
 | `jenkins/casc/jenkins.yaml` | Every setting: accounts, roles, the agent, credentials, and which jobs exist. Read at each start (Configuration as Code) |
 | `jenkins/jobs/*.groovy` | The jobs, created at startup (Job DSL). None are made by hand |
 | `jenkins/init.groovy.d/` | Applies the settings once more after Jenkins has loaded its jobs, so a job added here shows up on the first start and not the second |
+| `vars/*.groovy` | The shared pipeline library: the pipelines themselves, which an application's Jenkinsfile calls by name |
 | `jenkins/plugins.txt` | The plugins that were chosen, each at a pinned version |
 | `jenkins/plugins.lock.txt` | Those plugins plus every dependency, at exact versions. This is what the image installs |
 | `agent/Dockerfile` | The agent image: the Jenkins SSH agent plus the Docker CLI |
@@ -110,21 +111,63 @@ A few choices worth knowing:
   one at a time, and a run that a newer one has passed is ended, so an
   environment is never given older code after newer.
 
+## The pipeline library
+
+The pipeline is not written in each application. It is in `vars/` here,
+and an application's whole `Jenkinsfile` is a call to it:
+
+```groovy
+@Library('ci-platform') _
+
+pythonServicePipeline(
+    image: 'labtracker',
+    pythonVersion: '3.12',
+    coverageFloor: 90,
+    healthPath: '/health',
+)
+```
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| `image` | The image's name, in the registry and in the deploy locks | Required |
+| `pythonVersion` | Handed to the Dockerfile as `PYTHON_VERSION` | `3.12` |
+| `coverageFloor` | The tests fail below this percentage | `90` |
+| `healthPath` | The page a deploy asks first | `/health` |
+
+A setting it does not know, or a value that is not plainly a name, a
+version, a number or a path, fails the run with a line saying which.
+
+Jenkins fetches the library from this repo's `main` at the start of each
+run. A change to the pipeline is one pull request here and reaches every
+application on its next run. The scanner versions, for one, are pinned
+in the library and nowhere else. To try a change before it merges, a
+branch of the application can ask for a branch of the library:
+`@Library('ci-platform@my-branch') _`.
+
+`rollbackPipeline(image: 'labtracker')` is the second pipeline in it,
+called from the application's `Jenkinsfile.rollback`.
+
 ## What an application repo provides
 
 The agent has the Docker CLI and no other tools, so nothing has to be
 installed on it when an application changes its language or versions.
-An application brings two things:
+An application brings:
 
-- A `Jenkinsfile` at the top of the repo.
+- A `Jenkinsfile` at the top of the repo, as above.
 - A `Dockerfile` with a `check` stage that holds its own lint, type and
-  test tools. The pipeline runs the checks in that image, with the
+  test tools: `ruff`, `mypy`, and `pytest` with `pytest-cov` and
+  `pytest-xdist`. The pipeline runs the checks in that image, with the
   checkout mounted into it, then builds the app image from the same
-  file.
-
+  file. Tests that need a database find a throwaway Postgres in
+  `TEST_DATABASE_URL`.
+- A `requirements.txt` with every package at an exact version, which
+  the dependency scan reads.
 - A `compose.staging.yaml` and a `compose.prod.yaml` that run the app on
   the image named in one variable, and a `scripts/deploy.sh` that starts
-  one of them on an image and checks that it answers.
+  one of them on an image and checks that it answers. The pipeline
+  passes it `staging` or `prod` and the image's digest, and sets
+  `HEALTH_PATH`.
+- A `Jenkinsfile.rollback`, two lines, for the rollback job.
 
 Test results and coverage show on each run's page. The image is scanned
 before it is published, and only the `main` branch publishes. The run
@@ -169,6 +212,11 @@ These are fine on a laptop and wrong in production.
   the next.
 - **The agent's host key is not checked**, since both containers sit on
   one private Docker network.
+- **The library is trusted and follows `main`.** Its code runs outside
+  the sandbox that holds a Jenkinsfile in, so whoever can change this
+  repo's `main` can change what every pipeline does. In production that
+  branch is protected and reviewed, and applications pin the library to
+  a released tag and move to a new one on purpose.
 - **Passwords reach the controller as environment variables.** In
   production they come from a secrets manager, and people sign in
   through single sign-on, not local accounts.
@@ -195,8 +243,8 @@ proves it works before the next one starts.
 | Piece | State |
 | --- | --- |
 | Jenkins controller and agent as code | Done |
-| Checks and image build | Done. The pipeline is labtracker's [Jenkinsfile](https://github.com/omkar/labtracker/blob/main/Jenkinsfile) for now |
+| Checks and image build | Done |
 | Image scan and publish to Nexus | Done |
 | Promote to staging and production, and roll back | Done |
-| Shared pipeline library | Not started |
+| Shared pipeline library | Done. labtracker's [Jenkinsfile](https://github.com/omkar/labtracker/blob/main/Jenkinsfile) is one call to it |
 | Jenkins next to GitHub Actions | Not started |
